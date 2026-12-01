@@ -79,7 +79,7 @@ fn latin_is_english_when_whatlang_is_unsure_or_english() {
 }
 
 #[test]
-fn russian_only_when_whatlang_is_sure_and_no_ukrainian_letter() {
+fn one_ukrainian_letter_makes_a_russian_sentence_ukrainian() {
     let ru = Lang {
         code: "ru",
         name: "Russian",
@@ -157,8 +157,58 @@ fn the_previous_language_wins_over_the_system_one() {
     assert_eq!(detect("ls -la?", Some(UK), Some("de-DE")), UK);
 }
 
+const RU: Lang = Lang {
+    code: "ru",
+    name: "Russian",
+};
+
 #[test]
-fn an_unreliable_russian_looking_phrase_is_ukrainian() {
-    // whatlang says Russian here but not reliably, and there is no Ukrainian-only letter.
-    assert_eq!(detect("Как настроить", None, None), UK);
+fn short_russian_questions_are_russian() {
+    // Asked on a real library; whatlang alone is unreliable on every one of them, and each
+    // one used to come back as Ukrainian.
+    let qs = [
+        "Кто продал дом?",
+        "Когда была продажа?",
+        "Какая сумма в сертификате о продаже?",
+        "Что написано в письме от Пейли доктору Бобу о кредите?",
+        "Кто такой Палей",
+        "Сколько стоил дом",
+        "Как настроить",
+    ];
+    for q in qs {
+        assert_eq!(detect(q, None, None), RU, "{q}");
+    }
+}
+
+#[test]
+fn a_letter_only_one_language_has_decides_over_the_previous_one() {
+    assert_eq!(detect("Сумма в счёте", Some(UK), Some("uk-UA")), RU);
+    assert_eq!(detect("Скільки гривень", Some(RU), Some("ru-RU")), UK);
+}
+
+#[test]
+fn a_letterless_ambiguous_question_follows_the_previous_language() {
+    // No letter only one language has, and whatlang guesses Ukrainian unreliably.
+    assert_eq!(detect("Сумма кредита", Some(RU), None), RU);
+    assert_eq!(detect("Сумма кредита", Some(UK), Some("ru-RU")), UK);
+}
+
+#[test]
+fn a_letterless_ambiguous_first_question_takes_a_cyrillic_system_language() {
+    assert_eq!(detect("Сумма кредита", None, Some("ru-RU")), RU);
+    assert_eq!(
+        detect("Кому принадлежит дом?", None, Some("ru_RU.UTF-8")),
+        RU
+    );
+    assert_eq!(detect("Кто продал дом?", None, Some("uk-UA")), UK);
+    // A Latin previous language says nothing about which Cyrillic one this is.
+    assert_eq!(detect("Сумма кредита", Some(EN), Some("ru-RU")), RU);
+}
+
+#[test]
+fn a_reliable_guess_wins_over_the_previous_language() {
+    assert_eq!(
+        detect("Кто подписал приложение к соглашению?", Some(UK), None),
+        RU
+    );
 }

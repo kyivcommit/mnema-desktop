@@ -21,7 +21,7 @@ pub const EN: Lang = Lang {
 
 pub fn detect(question: &str, previous: Option<Lang>, system: Option<&str>) -> Lang {
     if has_cyrillic_word(question) {
-        return if is_russian(question) { RU } else { UK };
+        return cyrillic(question, previous, system);
     }
     if ascii_letters(question) >= 8 {
         return latin(question);
@@ -32,10 +32,36 @@ pub fn detect(question: &str, previous: Option<Lang>, system: Option<&str>) -> L
     system.and_then(from_locale).unwrap_or(EN)
 }
 
-/// Russian only when whatlang is sure and no Ukrainian-only letter is there.
-fn is_russian(q: &str) -> bool {
-    !q.chars().any(|c| "іїєґІЇЄҐ".contains(c))
-        && whatlang::detect(q).is_some_and(|i| i.lang() == whatlang::Lang::Rus && i.is_reliable())
+/// Ukrainian or Russian: a letter only one of them has, then whatlang between the two when it is
+/// sure, then the previous question's, then the system's, then whatlang's guess. whatlang is
+/// rarely sure on a short question, which is why a letterless one once always came back Ukrainian.
+fn cyrillic(q: &str, previous: Option<Lang>, system: Option<&str>) -> Lang {
+    if q.chars().any(|c| "іїєґІЇЄҐ".contains(c)) {
+        return UK;
+    }
+    if q.chars().any(|c| "ыэъёЫЭЪЁ".contains(c)) {
+        return RU;
+    }
+    let guess = whatlang::Detector::with_allowlist(vec![whatlang::Lang::Ukr, whatlang::Lang::Rus])
+        .detect(q)
+        .map(|i| {
+            (
+                if i.lang() == whatlang::Lang::Rus {
+                    RU
+                } else {
+                    UK
+                },
+                i.is_reliable(),
+            )
+        });
+    if let Some((lang, true)) = guess {
+        return lang;
+    }
+    let either = |l: &Lang| *l == UK || *l == RU;
+    previous
+        .filter(either)
+        .or_else(|| system.and_then(from_locale).filter(either))
+        .unwrap_or(guess.map_or(UK, |(lang, _)| lang))
 }
 
 const LATIN: [(whatlang::Lang, Lang); 6] = [
