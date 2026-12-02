@@ -1,5 +1,10 @@
 use mnema_rag::{EN, Lang, UK, detect};
 
+const RU: Lang = Lang {
+    code: "ru",
+    name: "Russian",
+};
+
 #[test]
 fn cyrillic_is_ukrainian() {
     let qs = [
@@ -80,12 +85,8 @@ fn latin_is_english_when_whatlang_is_unsure_or_english() {
 
 #[test]
 fn one_ukrainian_letter_makes_a_russian_sentence_ukrainian() {
-    let ru = Lang {
-        code: "ru",
-        name: "Russian",
-    };
     let q = "Как настроить резервное копирование базы данных?";
-    assert_eq!(detect(q, None, None), ru);
+    assert_eq!(detect(q, None, None), RU);
     // The same sentence with one Ukrainian-only letter is Ukrainian.
     assert_eq!(detect(&q.replace('и', "і"), None, None), UK);
 }
@@ -157,11 +158,6 @@ fn the_previous_language_wins_over_the_system_one() {
     assert_eq!(detect("ls -la?", Some(UK), Some("de-DE")), UK);
 }
 
-const RU: Lang = Lang {
-    code: "ru",
-    name: "Russian",
-};
-
 #[test]
 fn short_russian_questions_are_russian() {
     // Asked on a real library; whatlang alone is unreliable on every one of them, and each
@@ -200,7 +196,7 @@ fn a_letterless_ambiguous_first_question_takes_a_cyrillic_system_language() {
         detect("Кому принадлежит дом?", None, Some("ru_RU.UTF-8")),
         RU
     );
-    assert_eq!(detect("Кто продал дом?", None, Some("uk-UA")), UK);
+    assert_eq!(detect("Сумма кредита", None, Some("uk-UA")), UK);
     // A Latin previous language says nothing about which Cyrillic one this is.
     assert_eq!(detect("Сумма кредита", Some(EN), Some("ru-RU")), RU);
 }
@@ -208,7 +204,52 @@ fn a_letterless_ambiguous_first_question_takes_a_cyrillic_system_language() {
 #[test]
 fn a_reliable_guess_wins_over_the_previous_language() {
     assert_eq!(
-        detect("Кто подписал приложение к соглашению?", Some(UK), None),
+        detect(
+            "Покажи все упоминания о бюджете на следующий год",
+            Some(UK),
+            None
+        ),
         RU
     );
+}
+
+#[test]
+fn short_ukrainian_questions_stay_ukrainian_on_an_english_system() {
+    // No Ukrainian-only letter, and whatlang leans Russian on the first three.
+    let qs = [
+        "Хто це?",
+        "Хто це зробив",
+        "Хто такий Палей",
+        "Що в листі?",
+        "Де договір?",
+        "Як звати продавця",
+    ];
+    for q in qs {
+        assert_eq!(detect(q, None, Some("en-US")), UK, "{q}");
+    }
+}
+
+#[test]
+fn a_question_word_only_one_language_has_decides_over_the_previous_one() {
+    assert_eq!(detect("Кто продал дом?", Some(UK), Some("uk-UA")), RU);
+    assert_eq!(detect("Хто це?", Some(RU), Some("ru-RU")), UK);
+}
+
+#[test]
+fn a_question_with_words_of_both_languages_is_left_to_what_follows() {
+    // «как» and «як» cancel out; the previous language decides.
+    assert_eq!(detect("Как як", Some(UK), None), UK);
+    assert_eq!(detect("Как як", Some(RU), None), RU);
+}
+
+#[test]
+fn with_no_cyrillic_context_the_last_resort_is_whatlangs_guess() {
+    // whatlang guesses Ukrainian here; an English system says nothing either way.
+    assert_eq!(detect("Сумма кредита", None, Some("en-US")), UK);
+    assert_eq!(detect("Срок действия договора", None, Some("en-US")), RU);
+}
+
+#[test]
+fn a_ukrainian_letter_wins_over_a_russian_one() {
+    assert_eq!(detect("Сумма в счёте і гривні", None, None), UK);
 }

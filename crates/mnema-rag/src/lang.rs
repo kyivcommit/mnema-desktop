@@ -32,15 +32,53 @@ pub fn detect(question: &str, previous: Option<Lang>, system: Option<&str>) -> L
     system.and_then(from_locale).unwrap_or(EN)
 }
 
-/// Ukrainian or Russian: a letter only one of them has, then whatlang between the two when it is
-/// sure, then the previous question's, then the system's, then whatlang's guess. whatlang is
-/// rarely sure on a short question, which is why a letterless one once always came back Ukrainian.
+/// Ukrainian or Russian: a letter only one of them has, then a question word only one has, then
+/// whatlang between the two when it is sure, then the previous question's, then the system's, then
+/// whatlang's guess. whatlang is rarely sure on a short question, which is why a letterless one
+/// once always came back Ukrainian. A wrong `previous` carries over until a letter, a word or a
+/// sure guess overrides it.
 fn cyrillic(q: &str, previous: Option<Lang>, system: Option<&str>) -> Lang {
     if q.chars().any(|c| "іїєґІЇЄҐ".contains(c)) {
         return UK;
     }
     if q.chars().any(|c| "ыэъёЫЭЪЁ".contains(c)) {
         return RU;
+    }
+    // Question words only one of the two has; a short question rarely lacks one.
+    let has = |list: &[&str]| words(q).any(|w| list.contains(&w.to_lowercase().as_str()));
+    let uk_word = has(&[
+        "хто",
+        "що",
+        "це",
+        "як",
+        "де",
+        "чи",
+        "чому",
+        "навіщо",
+        "або",
+        "скільки",
+        "який",
+        "яка",
+        "яке",
+    ]);
+    let ru_word = has(&[
+        "кто",
+        "что",
+        "как",
+        "где",
+        "ли",
+        "почему",
+        "зачем",
+        "или",
+        "сколько",
+        "какой",
+        "какая",
+        "какое",
+        "какие",
+        "когда",
+    ]);
+    if uk_word != ru_word {
+        return if uk_word { UK } else { RU };
     }
     let guess = whatlang::Detector::with_allowlist(vec![whatlang::Lang::Ukr, whatlang::Lang::Rus])
         .detect(q)

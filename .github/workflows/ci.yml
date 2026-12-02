@@ -80,8 +80,9 @@ jobs:
     # room for that rebuild.
     #
     # Twenty stopped being margin too. The last green `main` run (45143184549)
-    # took 19:21 on macos-15, `cargo test --workspace` 13:53 of it. PR #109, a
-    # one-function change, was cancelled at the limit twice: once mid-test, and
+    # took 19:21 on macos-15, `cargo test --workspace` 13:53 of it. PR #109,
+    # whose code change is one function in `mnema-rag`, was cancelled at the
+    # limit twice: once mid-test, and
     # once (46694745597, attempt 3) after `cargo test` had passed in 13:36,
     # in the steps that follow it. The runner was slower, not the code. Thirty
     # is the same hang guard with room for a slow runner.
