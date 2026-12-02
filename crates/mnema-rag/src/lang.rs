@@ -21,7 +21,7 @@ pub const EN: Lang = Lang {
 
 pub fn detect(question: &str, previous: Option<Lang>, system: Option<&str>) -> Lang {
     if has_cyrillic_word(question) {
-        return if is_russian(question) { RU } else { UK };
+        return cyrillic(question, previous, system);
     }
     if ascii_letters(question) >= 8 {
         return latin(question);
@@ -32,10 +32,74 @@ pub fn detect(question: &str, previous: Option<Lang>, system: Option<&str>) -> L
     system.and_then(from_locale).unwrap_or(EN)
 }
 
-/// Russian only when whatlang is sure and no Ukrainian-only letter is there.
-fn is_russian(q: &str) -> bool {
-    !q.chars().any(|c| "іїєґІЇЄҐ".contains(c))
-        && whatlang::detect(q).is_some_and(|i| i.lang() == whatlang::Lang::Rus && i.is_reliable())
+/// Ukrainian or Russian: a letter only one of them has, then a question word only one has, then
+/// whatlang between the two when it is sure, then the previous question's, then the system's, then
+/// whatlang's guess. whatlang is rarely sure on a short question, which is why a letterless one
+/// once always came back Ukrainian. A wrong `previous` carries over until a letter, a word or a
+/// sure guess overrides it.
+fn cyrillic(q: &str, previous: Option<Lang>, system: Option<&str>) -> Lang {
+    if q.chars().any(|c| "іїєґІЇЄҐ".contains(c)) {
+        return UK;
+    }
+    if q.chars().any(|c| "ыэъёЫЭЪЁ".contains(c)) {
+        return RU;
+    }
+    // Question words only one of the two has; a short question rarely lacks one.
+    let has = |list: &[&str]| words(q).any(|w| list.contains(&w.to_lowercase().as_str()));
+    let uk_word = has(&[
+        "хто",
+        "що",
+        "це",
+        "як",
+        "де",
+        "чи",
+        "чому",
+        "навіщо",
+        "або",
+        "скільки",
+        "який",
+        "яка",
+        "яке",
+    ]);
+    let ru_word = has(&[
+        "кто",
+        "что",
+        "как",
+        "где",
+        "ли",
+        "почему",
+        "зачем",
+        "или",
+        "сколько",
+        "какой",
+        "какая",
+        "какое",
+        "какие",
+        "когда",
+    ]);
+    if uk_word != ru_word {
+        return if uk_word { UK } else { RU };
+    }
+    let guess = whatlang::Detector::with_allowlist(vec![whatlang::Lang::Ukr, whatlang::Lang::Rus])
+        .detect(q)
+        .map(|i| {
+            (
+                if i.lang() == whatlang::Lang::Rus {
+                    RU
+                } else {
+                    UK
+                },
+                i.is_reliable(),
+            )
+        });
+    if let Some((lang, true)) = guess {
+        return lang;
+    }
+    let either = |l: &Lang| *l == UK || *l == RU;
+    previous
+        .filter(either)
+        .or_else(|| system.and_then(from_locale).filter(either))
+        .unwrap_or(guess.map_or(UK, |(lang, _)| lang))
 }
 
 const LATIN: [(whatlang::Lang, Lang); 6] = [
