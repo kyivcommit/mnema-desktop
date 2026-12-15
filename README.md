@@ -24,6 +24,16 @@ builds and runs the full test suite in CI but is not shipped.
 - **Other agents** reach the same library through the `mnema` command: `mnema mcp` serves it as an
   MCP server; `search`, `passage`, `status` and `rescan` speak to the running app from a shell.
 
+## From a question to a source
+
+A keyword search can find an exact name or error message. A vector search can find a passage
+that uses different words for the same idea. [Reciprocal rank fusion](crates/mnema-search/src/fuse.rs)
+combines the two lists by rank, so their raw scores do not need to share a scale.
+
+The [evaluation suite](crates/mnema-eval) includes [50 questions](crates/mnema-eval/questions.jsonl)
+for comparing retrieval strategies. To see how coding agents access the same library, start with
+the [MCP server](crates/mnema-cli/src/mcp.rs).
+
 ## The crates
 
 | | |
